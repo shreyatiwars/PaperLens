@@ -1,4 +1,18 @@
+import pytest
+
 from paperlens.cli import main
+from paperlens.config import get_settings
+
+
+@pytest.fixture
+def offline_env(tmp_path, sample_pdf, monkeypatch):
+    """Point settings at the sample PDF and a temp index, using the hashing embedder."""
+    monkeypatch.setenv("PAPERLENS_PAPERS_DIR", str(sample_pdf.parent))
+    monkeypatch.setenv("PAPERLENS_CHROMA_DIR", str(tmp_path / "chroma"))
+    monkeypatch.setenv("PAPERLENS_EMBEDDING_MODEL", "hashing-128")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_inspect_prints_paper_summary(sample_pdf, capsys):
@@ -12,3 +26,20 @@ def test_inspect_prints_paper_summary(sample_pdf, capsys):
 def test_inspect_empty_dir(tmp_path, capsys):
     main(["inspect", "--dir", str(tmp_path)])
     assert "No PDFs found" in capsys.readouterr().out
+
+
+def test_search_before_index(offline_env, capsys):
+    main(["search", "attention"])
+    assert "run `paperlens index` first" in capsys.readouterr().out
+
+
+def test_index_then_search(offline_env, capsys):
+    main(["index"])
+    assert "indexed:    toy-transformer-paper" in capsys.readouterr().out
+
+    main(["index"])
+    assert "skipped:    toy-transformer-paper" in capsys.readouterr().out
+
+    main(["search", "residual connections self-attention layers", "-k", "1"])
+    out = capsys.readouterr().out
+    assert out.startswith("1. ") and "2 Method" in out

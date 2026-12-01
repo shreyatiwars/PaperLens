@@ -12,7 +12,7 @@ from pathlib import Path
 
 from paperlens.chunking import chunk_paper
 from paperlens.config import Settings
-from paperlens.embeddings import Embedder, SentenceTransformerEmbedder
+from paperlens.embeddings import Embedder, HashingEmbedder, SentenceTransformerEmbedder
 from paperlens.ingest import load_pdf, slugify
 from paperlens.models import Chunk
 from paperlens.store import ChunkStore, collection_name
@@ -86,6 +86,9 @@ def _count_truncated(embedder: Embedder, texts: list[str]) -> int:
 
 
 def make_embedder(settings: Settings) -> Embedder:
+    """'hashing-<dim>' selects the offline baseline; anything else is a HF model id."""
+    if settings.embedding_model.startswith("hashing-"):
+        return HashingEmbedder(dim=int(settings.embedding_model.removeprefix("hashing-")))
     return SentenceTransformerEmbedder(
         settings.embedding_model, batch_size=settings.embedding_batch_size
     )
