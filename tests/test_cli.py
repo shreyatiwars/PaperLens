@@ -64,3 +64,14 @@ def test_ask_reports_unreachable_llm(offline_env, capsys, monkeypatch):
     with pytest.raises(SystemExit):
         main(["ask", "residual connections self-attention layers"])
     assert "LLM error: Cannot reach Ollama" in capsys.readouterr().out
+
+
+def test_ask_agent_refuses_off_topic_without_llm_answer(offline_env, capsys, monkeypatch):
+    # Research phase needs the LLM; with Ollama unreachable the CLI must fail cleanly.
+    monkeypatch.setenv("PAPERLENS_OLLAMA_URL", "http://127.0.0.1:9")
+    get_settings.cache_clear()
+    main(["index"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main(["ask", "best sourdough bread recipe", "--agent"])
+    assert "LLM error: Cannot reach Ollama" in capsys.readouterr().out

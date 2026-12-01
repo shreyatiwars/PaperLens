@@ -4,13 +4,15 @@ Commands are added as the pipeline grows:
     paperlens inspect [--dir DIR] [--show N]       # what did ingestion + chunking produce?
     paperlens index [--rebuild]                    # embed chunks into Chroma (incremental)
     paperlens search "query" [-k N] [--paper ID] [--mode dense|bm25|hybrid] [--rerank]
-    paperlens ask "question" [--paper ID] [--json]  # grounded answer with citations
+    paperlens ask "question" [--paper ID] [--json] [--agent]  # cited answer (agent: tools)
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
+from paperlens.agent import build_agent
 from paperlens.chunking import chunk_paper
 from paperlens.config import get_settings
 from paperlens.generation import build_generator
@@ -21,12 +23,14 @@ from paperlens.retrieval import build_retriever
 
 
 def cmd_ask(args: argparse.Namespace) -> None:
-    generator = build_generator(get_settings())
-    if generator.retriever.store.count() == 0:
+    settings = get_settings()
+    answerer = build_agent(settings) if args.agent else build_generator(settings)
+    store = answerer.tools.store if args.agent else answerer.retriever.store
+    if store.count() == 0:
         print("Index is empty: run `paperlens index` first.")
         return
     try:
-        answer = generator.answer(args.question, paper_id=args.paper)
+        answer = answerer.answer(args.question, paper_id=args.paper)
     except LLMError as exc:
         print(f"LLM error: {exc}")
         raise SystemExit(1) from exc
@@ -36,6 +40,10 @@ def cmd_ask(args: argparse.Namespace) -> None:
         return
     status = "answer" if answer.answerable else f"refused ({answer.refusal_reason})"
     print(f"[{status}, retrieval score {answer.retrieval_score:.2f}, model {answer.model}]\n")
+    for step in answer.trace:
+        print(f"  tool: {step.tool}({json.dumps(step.arguments)}) -> {step.result_summary}")
+    if answer.trace:
+        print()
     print(answer.answer)
     if answer.citations:
         print("\nSources:")
@@ -146,6 +154,7 @@ def main(argv: list[str] | None = None) -> None:
     ask.add_argument("question")
     ask.add_argument("--paper", help="Restrict to one paper id")
     ask.add_argument("--json", action="store_true", help="Print the structured JSON answer")
+    ask.add_argument("--agent", action="store_true", help="Let the LLM call tools to research")
     ask.set_defaults(func=cmd_ask)
 
     args = parser.parse_args(argv)
