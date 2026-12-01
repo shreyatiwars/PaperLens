@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     # Embeddings + retrieval
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_batch_size: int = Field(default=32, gt=0)
     top_k: int = Field(default=5, gt=0)
 
     # Generation
