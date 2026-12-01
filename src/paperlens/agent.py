@@ -37,7 +37,10 @@ Use the tools to gather evidence before answering:
 For comparisons, gather evidence for each side. Do not answer from memory.
 When you have enough evidence (or the tools show the papers don't cover the question),
 reply with a short message and no tool call; the answer will be written from the
-sources you gathered."""
+sources you gathered.
+
+Available papers (use these exact ids for paper_id):
+{catalog}"""
 
 
 class Agent:
@@ -60,8 +63,9 @@ class Agent:
         trace: list[ToolStep] = []
         self._research(question, paper_id, registry, trace)
 
-        if not any(step.tool == "search_papers" for step in trace) and not registry.chunks:
-            # The model skipped the tools: never let it answer from memory.
+        if not registry.chunks:
+            # The model skipped the tools or its calls all failed: search for it, so the
+            # answer is never written from memory and a tool mistake doesn't cause a refusal.
             self._run_tool(
                 "search_papers",
                 {"query": question, "paper_id": paper_id},
@@ -91,6 +95,12 @@ class Agent:
             trace=trace,
         )
 
+    def system_prompt(self) -> str:
+        catalog = "\n".join(
+            f"- {p['paper_id']}: {p['title']}" for p in self.tools.store.list_papers()
+        )
+        return AGENT_SYSTEM_PROMPT.format(catalog=catalog or "(none indexed)")
+
     def _research(
         self, question: str, paper_id: str | None, registry: SourceRegistry, trace: list[ToolStep]
     ) -> None:
@@ -98,7 +108,7 @@ class Agent:
             question if not paper_id else f"{question}\n(Focus on the paper with id '{paper_id}'.)"
         )
         messages: list[Message] = [
-            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+            {"role": "system", "content": self.system_prompt()},
             {"role": "user", "content": user},
         ]
         seen: set[str] = set()

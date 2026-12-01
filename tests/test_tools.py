@@ -132,3 +132,27 @@ def test_get_section_respects_char_budget(tools):
 def test_errors_are_returned_not_raised(tools, name, args, expected):
     result, summary, _ = run(tools, name, args)
     assert expected in result["error"] and summary.startswith("error:")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("marg", "marg"),
+        ("MARG", "marg"),  # case
+        ("RGPT checklist paper", "rgpt"),  # unique word overlap
+        ("1", None),
+        ("unknown study", None),
+    ],
+)
+def test_resolve_paper_id(tools, value, expected):
+    assert tools.resolve_paper_id(value) == expected
+
+
+def test_search_accepts_approximate_paper_id(tools):
+    result, _, _ = run(tools, "search_papers", {"query": "good comments", "paper_id": "MARG"})
+    assert result["results"][0]["paper_id"] == "marg"
+
+
+def test_unknown_paper_error_lists_titles(tools):
+    result, _, _ = run(tools, "get_section", {"paper_id": "1", "section": "Limitations"})
+    assert {"paper_id": "marg", "title": "MARG"} in result["available_papers"]

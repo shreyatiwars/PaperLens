@@ -152,7 +152,7 @@ def test_tool_errors_are_fed_back(tools):
     answer = a.answer("How accurate was GPT-4 on checklists?")
     assert answer.answerable
     assert answer.trace[0].result_summary.startswith("error: Unknown paper_id")
-    assert "available_paper_ids" in a.llm.calls[1]["messages"][-1]["content"]
+    assert "available_papers" in a.llm.calls[1]["messages"][-1]["content"]
 
 
 def test_source_budget_limits_answer_prompt(tools):
@@ -172,3 +172,22 @@ def test_source_budget_limits_answer_prompt(tools):
     a.answer("Compare.")
     answer_prompt = a.llm.calls[-1]["messages"][1]["content"]
     assert 'id="S1"' in answer_prompt and 'id="S2"' not in answer_prompt
+
+
+def test_system_prompt_lists_paper_ids(tools):
+    prompt = agent(tools).system_prompt()
+    assert "- marg: MARG" in prompt and "- rgpt: RGPT" in prompt
+
+
+def test_failed_tool_calls_fall_back_to_search(tools):
+    # Real llama3.1 behaviour: it guessed a paper id, every call failed, then it stopped.
+    a = agent(
+        tools,
+        call("search_papers", query="good comments", paper_id="Liang et al. study"),
+        done("I could not find it."),
+        final("MARG-S produced 3.7 good comments per paper [S1]."),
+    )
+    answer = a.answer("How many good comments did MARG-S produce per paper?")
+    assert answer.answerable
+    assert [s.tool for s in answer.trace] == ["search_papers", "search_papers"]
+    assert answer.trace[0].result_summary.startswith("error: Unknown paper_id")

@@ -17,6 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from paperlens.ingest import slugify
 from paperlens.models import Chunk
 from paperlens.retrieval import Retriever
 
@@ -202,9 +203,12 @@ class PaperTools:
         return {"source": marker, "papers": papers}
 
     def _search_papers(self, args: SearchPapersArgs, registry: SourceRegistry) -> dict[str, Any]:
-        if args.paper_id and args.paper_id not in self._paper_ids():
-            return self._unknown_paper(args.paper_id)
-        result = self.retriever.retrieve(args.query, k=self.k, paper_id=args.paper_id)
+        paper_id = None
+        if args.paper_id:
+            paper_id = self.resolve_paper_id(args.paper_id)
+            if paper_id is None:
+                return self._unknown_paper(args.paper_id)
+        result = self.retriever.retrieve(args.query, k=self.k, paper_id=paper_id)
         registry.best_score = max(registry.best_score, result.best_dense_score)
         if not result.confident:
             return {
@@ -219,16 +223,17 @@ class PaperTools:
         }
 
     def _get_section(self, args: GetSectionArgs, registry: SourceRegistry) -> dict[str, Any]:
-        if args.paper_id not in self._paper_ids():
+        paper_id = self.resolve_paper_id(args.paper_id)
+        if paper_id is None:
             return self._unknown_paper(args.paper_id)
-        sections = self.sections_of(args.paper_id)
+        sections = self.sections_of(paper_id)
         wanted = match_sections(args.section, sections)
         if not wanted:
             return {
-                "error": f"No section matching '{args.section}' in {args.paper_id}.",
+                "error": f"No section matching '{args.section}' in {paper_id}.",
                 "available_sections": sections,
             }
-        chunks = [c for c in self.store.get_paper_chunks(args.paper_id) if c.section in wanted]
+        chunks = [c for c in self.store.get_paper_chunks(paper_id) if c.section in wanted]
         results, used, truncated = [], 0, False
         for chunk in chunks:
             if results and used + len(chunk.text) > self.max_section_chars:
@@ -239,13 +244,39 @@ class PaperTools:
         registry.grounded = True
         return {"sections": wanted, "truncated": truncated, "results": results}
 
-    def _paper_ids(self) -> set[str]:
-        return {p["paper_id"] for p in self.store.list_papers()}
+    def resolve_paper_id(self, value: str) -> str | None:
+        """Map what the model wrote to a real paper id, or None if ambiguous/unknown.
+
+        Small models often pass a short name ('MARG') or a title instead of the exact
+        id. Accept an exact id, a unique substring of an id or title, or a unique best
+        word overlap with the title; anything ambiguous is an error the model can fix.
+        """
+        papers = self.store.list_papers()
+        ids = [p["paper_id"] for p in papers]
+        if value in ids:
+            return value
+        wanted = slugify(value)
+        if wanted in ids:
+            return wanted
+        names = {p["paper_id"]: f"{p['paper_id']}-{slugify(p['title'])}" for p in papers}
+        substring = [pid for pid, name in names.items() if wanted != "paper" and wanted in name]
+        if len(substring) == 1:
+            return substring[0]
+        words = {w for w in wanted.split("-") if len(w) > 2}
+        overlap = sorted(
+            ((len(words & set(name.split("-"))), pid) for pid, name in names.items()),
+            reverse=True,
+        )
+        if overlap and overlap[0][0] > 0 and (len(overlap) == 1 or overlap[0][0] > overlap[1][0]):
+            return overlap[0][1]
+        return None
 
     def _unknown_paper(self, paper_id: str) -> dict[str, Any]:
         return {
-            "error": f"Unknown paper_id '{paper_id}'.",
-            "available_paper_ids": sorted(self._paper_ids()),
+            "error": f"Unknown paper_id '{paper_id}'. Use one of the ids below.",
+            "available_papers": [
+                {"paper_id": p["paper_id"], "title": p["title"]} for p in self.store.list_papers()
+            ],
         }
 
 
