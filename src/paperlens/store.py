@@ -104,6 +104,16 @@ class ChunkStore:
         ]
         return sorted(chunks, key=lambda c: c.chunk_index)
 
+    def all_chunks(self) -> list[Chunk]:
+        """Every chunk in the collection (used to build the in-memory BM25 index)."""
+        result = self._col.get(include=["documents", "metadatas"])
+        return [
+            _to_chunk(cid, doc, meta)
+            for cid, doc, meta in zip(
+                result["ids"], result["documents"], result["metadatas"], strict=True
+            )
+        ]
+
     def paper_hash(self, paper_id: str) -> str | None:
         """Hash of the file the paper was indexed from, or None if not indexed."""
         result = self._col.get(where={"paper_id": paper_id}, limit=1, include=["metadatas"])

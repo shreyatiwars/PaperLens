@@ -8,6 +8,7 @@ a local ``.env`` file, and finally the defaults below.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,6 +33,12 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_batch_size: int = Field(default=32, gt=0)
     top_k: int = Field(default=5, gt=0)
+    retrieval_mode: Literal["dense", "bm25", "hybrid"] = "hybrid"
+    retrieval_candidates: int = Field(default=20, gt=0)  # per list, before fusion/rerank
+    rerank: bool = False
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    # Below this top-1 cosine similarity the question is treated as out of scope.
+    min_relevance: float = Field(default=0.3, ge=-1.0, le=1.0)
 
     # Generation
     ollama_url: str = "http://localhost:11434"
