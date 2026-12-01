@@ -13,7 +13,11 @@ requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
+    "pymupdf>=1.24",
 ]
+
+[project.scripts]
+paperlens = "paperlens.cli:main"
 
 [project.optional-dependencies]
 dev = [

@@ -8,7 +8,7 @@ papers, with chunk-level citations, returned as structured JSON.
 ## Roadmap
 
 - [x] Repo setup and configuration
-- [ ] Ingestion and chunking (PDF -> text -> chunks with metadata)
+- [x] Ingestion and chunking (PDF -> text -> chunks with metadata)
 - [ ] Embeddings and vector store (sentence-transformers + Chroma)
 - [ ] Retrieval
 - [ ] Grounded generation with citations (Ollama)
@@ -27,3 +27,11 @@ pytest
 
 Configuration is read from environment variables prefixed with `PAPERLENS_`
 (see `.env.example`).
+
+## Try it
+
+Put some PDFs in `data/papers/`, then:
+
+```bash
+paperlens inspect --show 3    # sections found + chunk previews per paper
+```
