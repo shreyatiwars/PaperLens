@@ -48,6 +48,14 @@ class Citation(BaseModel):
 RefusalReason = Literal["low_relevance", "not_in_sources", "generation_failed"]
 
 
+class ToolStep(BaseModel):
+    """One tool call made by the agent, kept for transparency and debugging."""
+
+    tool: str
+    arguments: dict
+    result_summary: str
+
+
 class Answer(BaseModel):
     """The structured response for one question."""
 
@@ -58,6 +66,7 @@ class Answer(BaseModel):
     refusal_reason: RefusalReason | None = None
     retrieval_score: float = Field(description="Top-1 cosine similarity of the retrieval")
     model: str
+    trace: list[ToolStep] = Field(default_factory=list, description="Agent tool calls, if any")
 
 
 class Chunk(BaseModel):

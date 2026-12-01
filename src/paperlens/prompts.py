@@ -6,10 +6,11 @@ they are checkable: a marker outside 1..n is a fabricated citation.
 """
 
 import re
+from collections.abc import Sequence
 
 from pydantic import BaseModel, Field
 
-from paperlens.retrieval import RetrievedChunk
+from paperlens.models import Chunk
 
 SYSTEM_PROMPT = """\
 You are PaperLens, an assistant that answers questions about research papers.
@@ -34,24 +35,23 @@ class LLMAnswer(BaseModel):
     answer: str = Field(description="Answer with inline citation markers like [S1]")
 
 
-def format_sources(hits: list[RetrievedChunk]) -> str:
-    blocks = []
-    for i, hit in enumerate(hits, start=1):
-        c = hit.chunk
-        pages = (
-            f"p. {c.page_start}"
-            if c.page_start == c.page_end
-            else f"pp. {c.page_start}-{c.page_end}"
-        )
-        blocks.append(
-            f'<source id="S{i}" paper="{c.paper_title}" section="{c.section}" {pages}>\n'
-            f"{c.text}\n</source>"
-        )
-    return "\n\n".join(blocks)
+def format_source(n: int, chunk: Chunk) -> str:
+    c = chunk
+    pages = f"p. {c.page_start}"
+    if c.page_end != c.page_start:
+        pages = f"pp. {c.page_start}-{c.page_end}"
+    return (
+        f'<source id="S{n}" paper="{c.paper_title}" section="{c.section}" {pages}>\n'
+        f"{c.text}\n</source>"
+    )
 
 
-def build_messages(question: str, hits: list[RetrievedChunk]) -> list[dict]:
-    user = f"Sources:\n\n{format_sources(hits)}\n\nQuestion: {question}"
+def format_sources(chunks: Sequence[Chunk]) -> str:
+    return "\n\n".join(format_source(i, c) for i, c in enumerate(chunks, start=1))
+
+
+def build_messages(question: str, chunks: Sequence[Chunk]) -> list[dict]:
+    user = f"Sources:\n\n{format_sources(chunks)}\n\nQuestion: {question}"
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 

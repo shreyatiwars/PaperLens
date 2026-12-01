@@ -26,7 +26,7 @@ def hit(i: int, text: str, pages=(3, 3)) -> RetrievedChunk:
 
 
 def test_build_messages_numbers_sources_and_includes_question():
-    messages = build_messages("How many?", [hit(0, "A."), hit(1, "B.", pages=(4, 5))])
+    messages = build_messages("How many?", [hit(0, "A.").chunk, hit(1, "B.", pages=(4, 5)).chunk])
     assert [m["role"] for m in messages] == ["system", "user"]
     assert "ONLY the numbered sources" in messages[0]["content"]
     user = messages[1]["content"]
