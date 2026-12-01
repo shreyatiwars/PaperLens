@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from paperlens.config import Settings
 from paperlens.embeddings import Embedder
-from paperlens.index import build_index
+from paperlens.index import build_index, count_truncated, embedding_text
 from paperlens.llm import LLM
 from paperlens.models import Answer, Chunk
 from paperlens.prompts import format_source
@@ -123,7 +123,7 @@ def chunk_size_experiment(
         overlap = int(size * overlap_ratio)
         store = ChunkStore(settings.chroma_dir, name=collection_name(embedder.name, size, overlap))
         started = time.perf_counter()
-        report = build_index(settings.papers_dir, store, embedder, size, overlap)
+        build_index(settings.papers_dir, store, embedder, size, overlap)
         lengths = [len(c.text) for c in store.all_chunks()]
         retriever = Retriever(
             store,
@@ -139,7 +139,10 @@ def chunk_size_experiment(
                 "overlap": overlap,
                 "num_chunks": store.count(),
                 "avg_chars": round(statistics.mean(lengths)) if lengths else 0,
-                "truncated_chunks": report.truncated_chunks,
+                # Count over the whole collection, not just chunks embedded in this run.
+                "truncated_chunks": count_truncated(
+                    embedder, [embedding_text(c) for c in store.all_chunks()]
+                ),
                 "index_seconds": round(time.perf_counter() - started, 1),
                 **{k: v for k, v in metrics.items() if k != "ranks"},
             }

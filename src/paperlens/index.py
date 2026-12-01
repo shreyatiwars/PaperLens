@@ -68,7 +68,7 @@ def build_index(
 
         chunks = chunk_paper(load_pdf(path), chunk_size, chunk_overlap)
         texts = [embedding_text(c) for c in chunks]
-        report.truncated_chunks += _count_truncated(embedder, texts)
+        report.truncated_chunks += count_truncated(embedder, texts)
 
         store.delete_paper(paper_id)
         store.add(chunks, embedder.embed_documents(texts), source_hash=digest)
@@ -78,7 +78,7 @@ def build_index(
     return report
 
 
-def _count_truncated(embedder: Embedder, texts: list[str]) -> int:
+def count_truncated(embedder: Embedder, texts: list[str]) -> int:
     if not isinstance(embedder, SentenceTransformerEmbedder):
         return 0
     limit = embedder.max_tokens
