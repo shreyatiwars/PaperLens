@@ -1,0 +1,3 @@
+# Keep LF everywhere so diffs show real changes, regardless of the editor or OS.
+* text=auto eol=lf
+*.pdf binary
