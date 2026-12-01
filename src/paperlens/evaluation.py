@@ -404,6 +404,10 @@ def run_evaluation(
         results["chunk_sizes"] = chunk_size_experiment(settings, embedder, chunk_sizes, questions)
 
     if with_llm:
+        # Generation uses the configured pipeline, including the reranker when enabled.
+        if settings.rerank:
+            retriever.reranker = CrossEncoderReranker(settings.reranker_model)
+        results["generation_reranked"] = settings.rerank
         llm = make_llm(settings)
         judge = llm if with_judge else None
         chunks_by_id = {c.chunk_id: c for c in store.all_chunks()}
