@@ -35,7 +35,9 @@ class Settings(BaseSettings):
     top_k: int = Field(default=5, gt=0)
     retrieval_mode: Literal["dense", "bm25", "hybrid"] = "hybrid"
     retrieval_candidates: int = Field(default=20, gt=0)  # per list, before fusion/rerank
-    rerank: bool = False
+    # On by default: in the evaluation it raised hit@1 from 42% to 74% (MRR 0.58 -> 0.79)
+    # for roughly a second of CPU time per question.
+    rerank: bool = True
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     # Below this top-1 cosine similarity the question is treated as out of scope.
     # Calibrated on the 3 sample papers with all-MiniLM-L6-v2: in-scope questions

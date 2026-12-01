@@ -10,6 +10,7 @@ def offline_env(tmp_path, sample_pdf, monkeypatch):
     monkeypatch.setenv("PAPERLENS_PAPERS_DIR", str(sample_pdf.parent))
     monkeypatch.setenv("PAPERLENS_CHROMA_DIR", str(tmp_path / "chroma"))
     monkeypatch.setenv("PAPERLENS_EMBEDDING_MODEL", "hashing-128")
+    monkeypatch.setenv("PAPERLENS_RERANK", "false")  # keep the fast suite model-free
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
