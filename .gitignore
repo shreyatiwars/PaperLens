@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local config / secrets
+.env
+
+# Data and generated artifacts (papers are user-supplied; the index is rebuilt by ingestion)
+data/papers/*
+!data/papers/.gitkeep
+data/chroma/
+eval/results/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
