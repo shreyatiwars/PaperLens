@@ -43,3 +43,4 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["SIM905"]  # "a b c".split() is clearer than a 40-line list literal

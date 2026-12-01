@@ -19,53 +19,9 @@ from collections.abc import Iterable, Sequence
 # Keeps "gpt-4", "3.7", "marg-s" together; compounds also emit their parts below.
 _TOKEN = re.compile(r"[a-z0-9]+(?:[.\-][a-z0-9]+)*")
 STOPWORDS = frozenset(
-    [
-        "a",
-        "an",
-        "and",
-        "are",
-        "as",
-        "at",
-        "be",
-        "by",
-        "did",
-        "do",
-        "does",
-        "for",
-        "from",
-        "has",
-        "have",
-        "how",
-        "in",
-        "is",
-        "it",
-        "its",
-        "of",
-        "on",
-        "or",
-        "that",
-        "the",
-        "their",
-        "them",
-        "they",
-        "this",
-        "to",
-        "was",
-        "were",
-        "what",
-        "when",
-        "where",
-        "which",
-        "who",
-        "why",
-        "will",
-        "with",
-        "we",
-        "our",
-        "you",
-        "your",
-        "can",
-    ]
+    "a an and are as at be by did do does for from has have how in is it its of on or "
+    "that the their them they this to was were what when where which who why will with "
+    "we our you your can".split()
 )
 
 
