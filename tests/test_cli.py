@@ -42,4 +42,4 @@ def test_index_then_search(offline_env, capsys):
 
     main(["search", "residual connections self-attention layers", "-k", "1"])
     out = capsys.readouterr().out
-    assert out.startswith("1. ") and "2 Method" in out
+    assert "-> confident" in out and "[toy-transformer-paper::c0002] 2 Method" in out

@@ -3,7 +3,7 @@
 Commands are added as the pipeline grows:
     paperlens inspect [--dir DIR] [--show N]       # what did ingestion + chunking produce?
     paperlens index [--rebuild]                    # embed chunks into Chroma (incremental)
-    paperlens search "query" [-k N] [--paper ID]   # raw vector search over the index
+    paperlens search "query" [-k N] [--paper ID] [--mode dense|bm25|hybrid] [--rerank]
 """
 
 import argparse
@@ -14,6 +14,7 @@ from paperlens.chunking import chunk_paper
 from paperlens.config import get_settings
 from paperlens.index import build_index, make_embedder, open_store
 from paperlens.ingest import load_papers
+from paperlens.retrieval import build_retriever
 
 
 def cmd_inspect(args: argparse.Namespace) -> None:
@@ -59,20 +60,34 @@ def cmd_index(args: argparse.Namespace) -> None:
         print(f"WARNING: {report.truncated_chunks} chunks exceed the model's token limit")
 
 
+def _fmt(score: float | None) -> str:
+    return "  -  " if score is None else f"{score:5.2f}"
+
+
 def cmd_search(args: argparse.Namespace) -> None:
-    settings = get_settings()
-    embedder = make_embedder(settings)
-    store = open_store(settings, embedder)
-    if store.count() == 0:
+    overrides = {"rerank": True} if args.rerank else {}
+    settings = get_settings().model_copy(update=overrides)
+    retriever = build_retriever(settings)
+    if retriever.store.count() == 0:
         print("Index is empty: run `paperlens index` first.")
         return
-    for rank, hit in enumerate(
-        store.search(embedder.embed_query(args.query), k=args.k, paper_id=args.paper), start=1
-    ):
+    mode = args.mode or settings.retrieval_mode
+    result = retriever.retrieve(args.query, k=args.k, paper_id=args.paper, mode=mode)
+
+    verdict = "confident" if result.confident else "LOW RELEVANCE: would refuse"
+    print(
+        f"mode={mode} rerank={settings.rerank}  best cosine {result.best_dense_score:.3f} "
+        f"(threshold {settings.min_relevance}) -> {verdict}"
+    )
+    print("rank  score  cosine  bm25  rerank  chunk")
+    for rank, hit in enumerate(result.hits, start=1):
         c = hit.chunk
-        preview = c.text[:200] + ("..." if len(c.text) > 200 else "")
-        print(f"{rank}. {hit.score:.3f}  [{c.chunk_id}] {c.section} p{c.page_start}-{c.page_end}")
-        print(f"   {preview}")
+        print(
+            f"{rank:>4}  {hit.score:.3f}  {_fmt(hit.dense_score)}  {_fmt(hit.bm25_score)}  "
+            f"{_fmt(hit.rerank_score)}  [{c.chunk_id}] {c.section} p{c.page_start}-{c.page_end}"
+        )
+        if args.text:
+            print(f"      {c.text[:240]}{'...' if len(c.text) > 240 else ''}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -91,10 +106,13 @@ def main(argv: list[str] | None = None) -> None:
     index.add_argument("--rebuild", action="store_true", help="Re-embed even unchanged papers")
     index.set_defaults(func=cmd_index)
 
-    search = sub.add_parser("search", help="Vector search over indexed chunks")
+    search = sub.add_parser("search", help="Retrieve chunks for a question")
     search.add_argument("query")
     search.add_argument("-k", type=int, default=5)
     search.add_argument("--paper", help="Restrict to one paper id")
+    search.add_argument("--mode", choices=["dense", "bm25", "hybrid"])
+    search.add_argument("--rerank", action="store_true", help="Rerank with the cross-encoder")
+    search.add_argument("--text", action="store_true", help="Print chunk text previews")
     search.set_defaults(func=cmd_search)
 
     args = parser.parse_args(argv)
