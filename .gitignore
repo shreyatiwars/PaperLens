@@ -28,3 +28,6 @@ eval/results/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local assistant/editor tooling
+.claude/
