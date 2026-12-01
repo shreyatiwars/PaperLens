@@ -38,7 +38,10 @@ class Settings(BaseSettings):
     rerank: bool = False
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     # Below this top-1 cosine similarity the question is treated as out of scope.
-    min_relevance: float = Field(default=0.3, ge=-1.0, le=1.0)
+    # Calibrated on the 3 sample papers with all-MiniLM-L6-v2: in-scope questions
+    # scored 0.55-0.72, off-topic 0.08-0.21, on-topic-but-unanswerable 0.23-0.51.
+    # Model-specific: re-calibrate when changing the embedding model.
+    min_relevance: float = Field(default=0.4, ge=-1.0, le=1.0)
 
     # Generation
     ollama_url: str = "http://localhost:11434"

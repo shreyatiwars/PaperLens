@@ -100,3 +100,18 @@ def test_bm25_index_refreshes_when_store_grows(store):
 def test_empty_store(tmp_path):
     result = Retriever(ChunkStore(tmp_path / "c", name="empty"), EMB).retrieve("anything")
     assert result.hits == [] and not result.confident
+
+
+@pytest.mark.slow
+def test_cross_encoder_prefers_answering_passage():
+    """Downloads cross-encoder/ms-marco-MiniLM-L-6-v2 (~90 MB). Run with: pytest -m slow"""
+    from paperlens.retrieval import CrossEncoderReranker
+
+    answer, distractor = CrossEncoderReranker().score(
+        "How many good comments per paper did MARG-S generate?",
+        [
+            "In a user study, MARG-S generated 3.7 good comments per paper.",
+            "MARG-S uses expert agents for experiments, clarity and impact.",
+        ],
+    )
+    assert answer > distractor
