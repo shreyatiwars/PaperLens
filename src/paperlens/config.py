@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # Generation
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "llama3.1:8b"
+    agent_max_steps: int = Field(default=5, gt=0)  # tool-calling rounds per question
 
     @model_validator(mode="after")
     def _overlap_smaller_than_chunk(self) -> "Settings":
