@@ -75,3 +75,30 @@ def test_ask_agent_reports_unreachable_llm(offline_env, capsys, monkeypatch):
     with pytest.raises(SystemExit):
         main(["ask", "best sourdough bread recipe", "--agent"])
     assert "LLM error: Cannot reach Ollama" in capsys.readouterr().out
+
+
+def test_eval_retrieval_only(offline_env, tmp_path, capsys):
+    questions = tmp_path / "q.jsonl"
+    questions.write_text(
+        '{"id": "a", "kind": "answerable", "question": "residual connections layers", '
+        '"gold_phrases": ["residual connections"]}\n'
+        '{"id": "o", "kind": "off_topic", "question": "sourdough bread recipe"}\n'
+    )
+    report = tmp_path / "report.md"
+    main(
+        [
+            "eval",
+            "--questions",
+            str(questions),
+            "--out",
+            str(tmp_path / "results"),
+            "--report",
+            str(report),
+            "--no-llm",
+            "--no-rerank",
+        ]
+    )
+    text = report.read_text(encoding="utf-8")
+    assert "| hybrid | 100% | 100% | 100% | 1.00 |" in text
+    assert "## Generation" not in text
+    assert list((tmp_path / "results").glob("eval-*.json"))

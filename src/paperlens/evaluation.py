@@ -340,3 +340,82 @@ def save_results(results: dict, out_dir: str | Path, report_path: str | Path) ->
     path.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     Path(report_path).write_bytes(render_report(results).encode("utf-8"))
     return path
+
+
+# --- orchestration ---------------------------------------------------------------------
+
+
+def run_evaluation(
+    settings: Settings,
+    questions: Sequence[EvalQuestion],
+    chunk_sizes: Sequence[int] = (),
+    with_llm: bool = True,
+    with_agent: bool = False,
+    with_rerank: bool = True,
+    with_judge: bool = True,
+    progress: Callable[[str], None] = print,
+) -> dict:
+    from paperlens.agent import Agent  # local imports: heavy, only needed here
+    from paperlens.generation import AnswerGenerator, make_llm
+    from paperlens.index import make_embedder, open_store
+    from paperlens.retrieval import CrossEncoderReranker
+    from paperlens.tools import PaperTools
+
+    embedder = make_embedder(settings)
+    store = open_store(settings, embedder)
+    build_index(settings.papers_dir, store, embedder, settings.chunk_size, settings.chunk_overlap)
+    retriever = Retriever(
+        store,
+        embedder,
+        candidates=settings.retrieval_candidates,
+        min_relevance=settings.min_relevance,
+    )
+
+    results: dict = {
+        "timestamp": time.strftime("%Y-%m-%d %H:%M"),
+        "num_questions": len(questions),
+        "counts": {
+            k: sum(q.kind == k for q in questions)
+            for k in ("answerable", "unanswerable", "off_topic")
+        },
+        "embedding_model": embedder.name,
+        "llm_model": settings.llm_model,
+        "chunk_size": settings.chunk_size,
+        "min_relevance": settings.min_relevance,
+    }
+
+    progress("retrieval metrics ...")
+    results["retrieval"] = [
+        retrieval_metrics(retriever, questions, mode=m) for m in ("dense", "bm25", "hybrid")
+    ]
+    if with_rerank:
+        retriever.reranker = CrossEncoderReranker(settings.reranker_model)
+        rerank = retrieval_metrics(retriever, questions, mode="hybrid")
+        rerank["mode"] = "hybrid + rerank"
+        results["retrieval"].append(rerank)
+        retriever.reranker = None
+    results["gate"] = gate_metrics(retriever, questions)
+
+    if chunk_sizes:
+        progress(f"chunk-size experiment {list(chunk_sizes)} ...")
+        results["chunk_sizes"] = chunk_size_experiment(settings, embedder, chunk_sizes, questions)
+
+    if with_llm:
+        llm = make_llm(settings)
+        judge = llm if with_judge else None
+        chunks_by_id = {c.chunk_id: c for c in store.all_chunks()}
+        results["generation"] = {}
+        generator = AnswerGenerator(retriever, llm, k=settings.top_k, mode=settings.retrieval_mode)
+        progress("generation: rag ...")
+        results["generation"]["rag"] = generation_metrics(
+            generator.answer, questions, chunks_by_id, judge, progress
+        )
+        if with_agent:
+            agent = Agent(
+                PaperTools(retriever, k=settings.top_k), llm, max_steps=settings.agent_max_steps
+            )
+            progress("generation: agent ...")
+            results["generation"]["agent"] = generation_metrics(
+                agent.answer, questions, chunks_by_id, judge, progress
+            )
+    return results

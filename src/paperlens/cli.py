@@ -5,6 +5,7 @@ Commands are added as the pipeline grows:
     paperlens index [--rebuild]                    # embed chunks into Chroma (incremental)
     paperlens search "query" [-k N] [--paper ID] [--mode dense|bm25|hybrid] [--rerank]
     paperlens ask "question" [--paper ID] [--json] [--agent]  # cited answer (agent: tools)
+    paperlens eval [--no-llm] [--agent] [--chunk-sizes 400,800,1200]  # evaluation report
 """
 
 import argparse
@@ -50,6 +51,28 @@ def cmd_ask(args: argparse.Namespace) -> None:
         for c in answer.citations:
             pages = f"p.{c.page_start}" + (f"-{c.page_end}" if c.page_end != c.page_start else "")
             print(f"  [{c.marker}] {c.paper_title} - {c.section}, {pages}  ({c.chunk_id})")
+
+
+def cmd_eval(args: argparse.Namespace) -> None:
+    from paperlens.evaluation import load_questions, run_evaluation, save_results
+
+    questions = load_questions(args.questions)
+    if args.limit:
+        questions = questions[: args.limit]
+    sizes = [int(s) for s in args.chunk_sizes.split(",")] if args.chunk_sizes else []
+    results = run_evaluation(
+        get_settings(),
+        questions,
+        chunk_sizes=sizes,
+        with_llm=not args.no_llm,
+        with_agent=args.agent,
+        with_rerank=not args.no_rerank,
+        with_judge=not args.no_judge,
+        progress=lambda msg: print(msg, flush=True),
+    )
+    path = save_results(results, args.out, args.report)
+    print(f"\nresults: {path}\nreport:  {args.report}\n")
+    print(Path(args.report).read_text(encoding="utf-8"))
 
 
 def cmd_inspect(args: argparse.Namespace) -> None:
@@ -156,6 +179,18 @@ def main(argv: list[str] | None = None) -> None:
     ask.add_argument("--json", action="store_true", help="Print the structured JSON answer")
     ask.add_argument("--agent", action="store_true", help="Let the LLM call tools to research")
     ask.set_defaults(func=cmd_ask)
+
+    ev = sub.add_parser("eval", help="Run the evaluation suite and write a report")
+    ev.add_argument("--questions", default="eval/questions.jsonl")
+    ev.add_argument("--out", default="eval/results", help="Folder for raw JSON results")
+    ev.add_argument("--report", default="eval/report.md", help="Markdown report path")
+    ev.add_argument("--chunk-sizes", help="Comma-separated sizes, e.g. 400,800,1200")
+    ev.add_argument("--no-llm", action="store_true", help="Retrieval metrics only (fast)")
+    ev.add_argument("--agent", action="store_true", help="Also evaluate the agent")
+    ev.add_argument("--no-rerank", action="store_true", help="Skip the cross-encoder mode")
+    ev.add_argument("--no-judge", action="store_true", help="Skip LLM-judged faithfulness")
+    ev.add_argument("--limit", type=int, help="Only the first N questions")
+    ev.set_defaults(func=cmd_eval)
 
     args = parser.parse_args(argv)
     args.func(args)
