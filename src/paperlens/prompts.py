@@ -88,4 +88,34 @@ def citation_problem(answer: LLMAnswer, n_sources: int) -> str | None:
     if invalid:
         bad = ", ".join(f"S{n}" for n in invalid)
         return f"The answer cites {bad}, but only S1-S{n_sources} exist. Cite only those."
+    uncited = uncited_sentences(answer.answer)
+    if uncited:
+        quoted = " | ".join(f'"{s}"' for s in uncited[:3])
+        return (
+            f"These sentences state facts without a citation: {quoted}. "
+            "Add the supporting source marker to each, or remove the sentence."
+        )
     return None
+
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+_MIN_CLAIM_WORDS = 6  # shorter sentences ("In summary:") are not treated as claims
+
+
+def uncited_sentences(text: str) -> list[str]:
+    """Substantive sentences with no citation marker.
+
+    A marker opening the next sentence ('... drawback. [S2] Also ...') counts for the
+    previous one, since models often put the marker after the full stop.
+    """
+    sentences = [s.strip() for s in _SENTENCE_SPLIT.split(text.strip()) if s.strip()]
+    uncited = []
+    for i, sentence in enumerate(sentences):
+        has_marker = bool(_MARKER_GROUP.search(sentence))
+        next_opens_with_marker = i + 1 < len(sentences) and bool(
+            _MARKER_GROUP.match(sentences[i + 1])
+        )
+        is_claim = len(_MARKER_GROUP.sub("", sentence).split()) >= _MIN_CLAIM_WORDS
+        if is_claim and not has_marker and not next_opens_with_marker:
+            uncited.append(sentence)
+    return uncited

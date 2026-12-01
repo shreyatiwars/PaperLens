@@ -64,3 +64,24 @@ def test_citation_problem():
 
     refusal = LLMAnswer(answerable=False, answer="The sources do not say.")
     assert citation_problem(refusal, n_sources=2) is None
+
+
+def test_uncited_claims_are_rejected():
+    real = LLMAnswer(
+        answerable=True,
+        answer="MARG-S generates overly-long reviews, which may be a drawback. "
+        "Its feedback is also specific and actionable [S3].",
+    )
+    problem = citation_problem(real, n_sources=5)
+    assert "without a citation" in problem and "overly-long reviews" in problem
+
+
+def test_uncited_sentences_rules():
+    from paperlens.prompts import uncited_sentences
+
+    assert uncited_sentences("In summary: [S1] said so. Short one.") == []
+    # marker placed after the full stop still counts for the sentence before it
+    assert uncited_sentences("MARG-S generated far more good comments overall. [S2]") == []
+    assert uncited_sentences("This sentence makes a claim without any marker at all.") == [
+        "This sentence makes a claim without any marker at all."
+    ]
