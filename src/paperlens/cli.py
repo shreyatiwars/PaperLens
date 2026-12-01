@@ -4,6 +4,7 @@ Commands are added as the pipeline grows:
     paperlens inspect [--dir DIR] [--show N]       # what did ingestion + chunking produce?
     paperlens index [--rebuild]                    # embed chunks into Chroma (incremental)
     paperlens search "query" [-k N] [--paper ID] [--mode dense|bm25|hybrid] [--rerank]
+    paperlens ask "question" [--paper ID] [--json]  # grounded answer with citations
 """
 
 import argparse
@@ -12,9 +13,35 @@ from pathlib import Path
 
 from paperlens.chunking import chunk_paper
 from paperlens.config import get_settings
+from paperlens.generation import build_generator
 from paperlens.index import build_index, make_embedder, open_store
 from paperlens.ingest import load_papers
+from paperlens.llm import LLMError
 from paperlens.retrieval import build_retriever
+
+
+def cmd_ask(args: argparse.Namespace) -> None:
+    generator = build_generator(get_settings())
+    if generator.retriever.store.count() == 0:
+        print("Index is empty: run `paperlens index` first.")
+        return
+    try:
+        answer = generator.answer(args.question, paper_id=args.paper)
+    except LLMError as exc:
+        print(f"LLM error: {exc}")
+        raise SystemExit(1) from exc
+
+    if args.json:
+        print(answer.model_dump_json(indent=2))
+        return
+    status = "answer" if answer.answerable else f"refused ({answer.refusal_reason})"
+    print(f"[{status}, retrieval score {answer.retrieval_score:.2f}, model {answer.model}]\n")
+    print(answer.answer)
+    if answer.citations:
+        print("\nSources:")
+        for c in answer.citations:
+            pages = f"p.{c.page_start}" + (f"-{c.page_end}" if c.page_end != c.page_start else "")
+            print(f"  [{c.marker}] {c.paper_title} - {c.section}, {pages}  ({c.chunk_id})")
 
 
 def cmd_inspect(args: argparse.Namespace) -> None:
@@ -114,6 +141,12 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("--rerank", action="store_true", help="Rerank with the cross-encoder")
     search.add_argument("--text", action="store_true", help="Print chunk text previews")
     search.set_defaults(func=cmd_search)
+
+    ask = sub.add_parser("ask", help="Answer a question from the papers, with citations")
+    ask.add_argument("question")
+    ask.add_argument("--paper", help="Restrict to one paper id")
+    ask.add_argument("--json", action="store_true", help="Print the structured JSON answer")
+    ask.set_defaults(func=cmd_ask)
 
     args = parser.parse_args(argv)
     args.func(args)

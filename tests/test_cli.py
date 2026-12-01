@@ -43,3 +43,24 @@ def test_index_then_search(offline_env, capsys):
     main(["search", "residual connections self-attention layers", "-k", "1"])
     out = capsys.readouterr().out
     assert "-> confident" in out and "[toy-transformer-paper::c0002] 2 Method" in out
+
+
+def test_ask_refuses_off_topic_without_llm(offline_env, capsys, monkeypatch):
+    # Point at a dead Ollama port: a refusal must not need the LLM at all.
+    monkeypatch.setenv("PAPERLENS_OLLAMA_URL", "http://127.0.0.1:9")
+    get_settings.cache_clear()
+    main(["index"])
+    capsys.readouterr()
+    main(["ask", "best sourdough bread recipe", "--json"])
+    out = capsys.readouterr().out
+    assert '"refusal_reason": "low_relevance"' in out
+
+
+def test_ask_reports_unreachable_llm(offline_env, capsys, monkeypatch):
+    monkeypatch.setenv("PAPERLENS_OLLAMA_URL", "http://127.0.0.1:9")
+    get_settings.cache_clear()
+    main(["index"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main(["ask", "residual connections self-attention layers"])
+    assert "LLM error: Cannot reach Ollama" in capsys.readouterr().out
