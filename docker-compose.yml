@@ -1,0 +1,53 @@
+# Full stack: PaperLens API + Ollama.
+#
+#   docker compose up -d --build                      # start Ollama + API (pulls the LLM once)
+#   docker compose run --rm api paperlens index       # index PDFs in ./data/papers
+#   curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
+#        -d '{"question": "How many good comments did MARG-S generate?"}'
+#
+# Already running Ollama on the host? Skip the ollama services and set
+#   PAPERLENS_OLLAMA_URL=http://host.docker.internal:11434
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.19
+    volumes:
+      - ollama-models:/root/.ollama
+    # Not published: the api service reaches it at http://ollama:11434 on the compose
+    # network, and a host Ollama may already be using port 11434.
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # GPU: uncomment on a host with the NVIDIA container toolkit.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  ollama-pull:  # one-shot: downloads the model into the shared volume, then exits
+    image: ollama/ollama:0.40.19
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["ollama", "pull", "${PAPERLENS_LLM_MODEL:-llama3.1:8b}"]
+    restart: "no"
+
+  api:
+    build: .
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      PAPERLENS_OLLAMA_URL: http://ollama:11434
+      PAPERLENS_LLM_MODEL: ${PAPERLENS_LLM_MODEL:-llama3.1:8b}
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "8000:8000"
+
+volumes:
+  ollama-models:
