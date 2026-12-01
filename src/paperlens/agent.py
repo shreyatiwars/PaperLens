@@ -11,16 +11,17 @@ Why not let the model answer inside the tool loop? Mixing tool calls and structu
 output in one call is fragile with small local models, and a fresh prompt keeps the
 answer context to the evidence instead of the whole tool conversation.
 
-Guardrails: a step limit, repeated identical calls are not re-run, tool errors are fed
-back as results, and if the model never searches we search for it (it must not answer
-from memory). If nothing relevant was found, we refuse without the answer call.
+Guardrails: the research phase always starts with a search for the user's own question
+(so the agent never answers from memory and never has less evidence than plain RAG), a
+step limit, repeated identical calls are not re-run, and tool errors are fed back as
+results. If nothing relevant was found, we refuse without the answer call.
 """
 
 import json
 
 from paperlens.config import Settings
 from paperlens.generation import LOW_RELEVANCE_MESSAGE, complete_with_citations, make_llm, refusal
-from paperlens.llm import LLM, Message
+from paperlens.llm import LLM, ChatResponse, Message, ToolCall
 from paperlens.models import Answer, ToolStep
 from paperlens.prompts import build_messages
 from paperlens.retrieval import build_retriever
@@ -63,17 +64,6 @@ class Agent:
         trace: list[ToolStep] = []
         self._research(question, paper_id, registry, trace)
 
-        if not registry.chunks:
-            # The model skipped the tools or its calls all failed: search for it, so the
-            # answer is never written from memory and a tool mistake doesn't cause a refusal.
-            self._run_tool(
-                "search_papers",
-                {"query": question, "paper_id": paper_id},
-                registry,
-                trace,
-                seen=set(),
-            )
-
         if not registry.grounded or not registry.chunks:
             return refusal(
                 question,
@@ -112,6 +102,16 @@ class Agent:
             {"role": "user", "content": user},
         ]
         seen: set[str] = set()
+        # Seed: search with the user's own wording first. The evaluation showed the model's
+        # rewritten queries often drop the detail that finds the passage (e.g. "ICLR"), so
+        # the agent then refused questions plain RAG answered. Seeding makes the agent's
+        # evidence a superset of RAG's and means it never answers from memory.
+        seed = {k: v for k, v in {"query": question, "paper_id": paper_id}.items() if v}
+        content = self._run_tool("search_papers", seed, registry, trace, seen)
+        messages += [
+            ChatResponse(content="", tool_calls=[ToolCall("search_papers", seed)]).as_message(),
+            {"role": "tool", "tool_name": "search_papers", "content": content},
+        ]
         specs = self.tools.specs()
         for _step in range(self.max_steps):
             response = self.llm.chat(messages, tools=specs)

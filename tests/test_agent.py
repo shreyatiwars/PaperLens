@@ -64,11 +64,15 @@ def test_search_then_answer_with_citation(tools):
     answer = a.answer("How many good comments did MARG-S produce?")
     assert answer.answerable
     assert answer.citations[0].chunk_id == "marg::c0000"
-    assert [s.tool for s in answer.trace] == ["search_papers"]
+    # seed search with the user's wording, then the model's own search
+    assert [s.tool for s in answer.trace] == ["search_papers", "search_papers"]
+    assert answer.trace[0].arguments == {"query": "How many good comments did MARG-S produce?"}
     assert answer.trace[0].result_summary == "1 sources (S1)"
-    # research phase offered tools; answer phase used the JSON schema with the sources
+    # research phase offered tools and already showed the seed result; answer phase used
+    # the JSON schema with the sources
     calls = a.llm.calls
     assert calls[0]["tools"] and calls[0]["schema"] is None
+    assert calls[0]["messages"][-1]["role"] == "tool"
     assert calls[2]["schema"] and "3.7 good comments" in calls[2]["messages"][1]["content"]
 
 
@@ -86,8 +90,8 @@ def test_comparison_uses_sources_from_several_calls(tools):
         final("MARG-S made 3.7 good comments [S1]; GPT-4 checked checklists at 86.6% [S2]."),
     )
     answer = a.answer("Compare MARG-S comment counts with GPT-4 checklist accuracy.")
-    assert [c.paper_id for c in answer.citations] == ["marg", "rgpt"]
-    assert len(answer.trace) == 2
+    assert {c.paper_id for c in answer.citations} == {"marg", "rgpt"}
+    assert len(answer.trace) == 3  # seed + two model searches
 
 
 def test_get_section_and_tool_results_reach_the_model(tools):
@@ -115,7 +119,7 @@ def test_list_papers_answer_cites_catalog(tools):
     assert answer.answerable and answer.citations[0].paper_id == "_catalog"
 
 
-def test_model_that_skips_tools_gets_a_fallback_search(tools):
+def test_seed_search_means_no_answer_from_memory(tools):
     a = agent(tools, done("I know this already."), final("3.7 good comments [S1]."))
     answer = a.answer("How many good comments did MARG-S produce per paper?")
     assert answer.answerable
@@ -137,7 +141,7 @@ def test_step_limit_and_duplicate_calls(tools):
     a = agent(tools, same, same, same, final("3.7 [S1]."), max_steps=3)
     answer = a.answer("How many good comments did MARG-S produce?")
     assert answer.answerable
-    assert len(answer.trace) == 1  # duplicates were not re-executed
+    assert len(answer.trace) == 2  # seed + one model search; duplicates not re-executed
     assert "Already called" in a.llm.calls[2]["messages"][-1]["content"]
 
 
@@ -151,7 +155,7 @@ def test_tool_errors_are_fed_back(tools):
     )
     answer = a.answer("How accurate was GPT-4 on checklists?")
     assert answer.answerable
-    assert answer.trace[0].result_summary.startswith("error: Unknown paper_id")
+    assert answer.trace[1].result_summary.startswith("error: Unknown paper_id")
     assert "available_papers" in a.llm.calls[1]["messages"][-1]["content"]
 
 
@@ -179,8 +183,8 @@ def test_system_prompt_lists_paper_ids(tools):
     assert "- marg: MARG" in prompt and "- rgpt: RGPT" in prompt
 
 
-def test_failed_tool_calls_fall_back_to_search(tools):
-    # Real llama3.1 behaviour: it guessed a paper id, every call failed, then it stopped.
+def test_failed_model_calls_still_have_seed_evidence(tools):
+    # Real llama3.1 behaviour: it guessed a paper id, its call failed, then it stopped.
     a = agent(
         tools,
         call("search_papers", query="good comments", paper_id="Liang et al. study"),
@@ -190,4 +194,4 @@ def test_failed_tool_calls_fall_back_to_search(tools):
     answer = a.answer("How many good comments did MARG-S produce per paper?")
     assert answer.answerable
     assert [s.tool for s in answer.trace] == ["search_papers", "search_papers"]
-    assert answer.trace[0].result_summary.startswith("error: Unknown paper_id")
+    assert answer.trace[1].result_summary.startswith("error: Unknown paper_id")
