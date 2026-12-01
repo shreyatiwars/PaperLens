@@ -9,7 +9,7 @@ papers, with chunk-level citations, returned as structured JSON.
 
 - [x] Repo setup and configuration
 - [x] Ingestion and chunking (PDF -> text -> chunks with metadata)
-- [ ] Embeddings and vector store (sentence-transformers + Chroma)
+- [x] Embeddings and vector store (sentence-transformers + Chroma)
 - [ ] Retrieval
 - [ ] Grounded generation with citations (Ollama)
 - [ ] Tool-calling agent (`search_papers`, `get_section`, `list_papers`)
@@ -34,4 +34,11 @@ Put some PDFs in `data/papers/`, then:
 
 ```bash
 paperlens inspect --show 3    # sections found + chunk previews per paper
+paperlens index               # embed chunks into Chroma (re-runs skip unchanged PDFs)
+paperlens search "Can GPT-4 verify the NeurIPS author checklist?" -k 3
 ```
+
+The first `index` downloads the embedding model (~90 MB). Set
+`PAPERLENS_EMBEDDING_MODEL=hashing-512` to use an offline bag-of-words baseline instead.
+
+Run the slow tests (they load the real model) with `pytest -m slow`.
